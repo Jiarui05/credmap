@@ -4,63 +4,56 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Jiarui05/credmap/internal/i18n"
 	"github.com/Jiarui05/credmap/internal/ui"
 	"github.com/Jiarui05/credmap/internal/vault"
+	"github.com/Jiarui05/credmap/skills"
 	"github.com/spf13/cobra"
 )
 
-// EmbeddedSkillMarkdown is the canonical Agent Skill installed for Antigravity / Claude Code / Codex / Cursor.
-const EmbeddedSkillMarkdown = `---
-name: credmap
-description: Discover and safely inject credentials (API keys, env vars, YAML/JSON/CLI auth configs, MCP configs, OAuth keep-alive sessions, passwords) managed by credmap without exposing plaintext secrets into the model context.
----
+// EmbeddedSkillMarkdown exposes the embedded universal Agent SKILL.md.
+var EmbeddedSkillMarkdown = skills.CredmapSkillMarkdown
 
-# Using credmap (Zero-Plaintext Agent Workflow)
-
-` + "`credmap`" + ` stores encrypted secrets (` + "`age` X25519 + ChaCha20-Poly1305" + `) in a private GitHub vault alongside a **plaintext Skill index** (` + "`meta/<id>.yaml`" + ` and ` + "`INDEX.md`" + `), tracks OAuth sliding-session health, and records every read in a cross-host audit log.
-
-## Golden Rules
-
-1. **Discover without decrypting first**:
-   - Run ` + "`credmap index --format md`" + ` (or ` + "`credmap search <keyword> --format md`" + `) to see available credentials, summaries, scopes (` + "`personal`" + ` / ` + "`work`" + ` / ` + "`shared`" + `), and safety warnings.
-   - Run ` + "`credmap info <id>`" + ` to inspect exact env key names, file env vars, usage hints, and boundaries — zero secrets are decrypted.
-2. **Respect scope and warnings**:
-   - Never inject ` + "`personal`" + ` credentials into company repos/services or ` + "`work`" + ` credentials into personal projects unless explicitly instructed by the user.
-3. **Prefer zero-plaintext injection over ` + "`credmap get`" + `**:
-   - Inject env vars or ephemeral ` + "`0600`" + ` config files directly into child processes:
-     ` + "```bash" + `
-     credmap run --use monid,tavily -- python3 script.py
-     ` + "```" + `
-   - Hydrate CLI auth files (` + "`0600`" + `) on a new machine: ` + "`credmap apply --all`" + `
-   - Sync MCP configs non-destructively (stdio wrapped with zero-plaintext ` + "`credmap run`" + `; HTTP merged at ` + "`0600`" + `):
-     ` + "```bash" + `
-     credmap mcp sync --client agy    # or claude / cursor
-     ` + "```" + `
-   - Render config templates with ` + "`{{ credmap \"<id>\" \"<key>\" }}`" + `: ` + "`credmap inject -i config.tmpl.yaml -o config.yaml`" + `
-4. **OAuth health & sliding renewal**:
-   - Check OAuth session expiry: ` + "`credmap doctor --json`" + `
-   - Renew all sliding-window OAuth sessions (leader-host guarded): ` + "`credmap renew --all --json`" + `
-5. **Never echo, print, commit, or store secret values in memory/logs**:
-   - Only use ` + "`credmap get <id> --key <KEY>`" + ` when piping directly into another local tool; never print the raw value to stdout for inspection.
-6. **If locked, stop and ask the human**:
-   - If a command reports the vault is locked, ask the user to run ` + "`credmap unlock`" + ` once on this machine. Never guess or brute-force the master passphrase.
-7. **Auditability**:
-   - Inspect cross-host read history anytime with ` + "`credmap audit --entry <id>`" + `.
-`
+// SkillClientDir maps well-known agent runtimes to their standard credmap skill directory.
+func SkillClientDir(client string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(client)) {
+	case "agy", "antigravity":
+		return "~/.gemini/config/skills/credmap", nil
+	case "claude", "claude-code":
+		return "~/.claude/skills/credmap", nil
+	case "codex":
+		return "~/.codex/skills/credmap", nil
+	case "cursor":
+		return "~/.cursor/skills/credmap", nil
+	default:
+		return "", fmt.Errorf("unsupported skill client %q (supported: agy, claude, codex, cursor)", client)
+	}
+}
 
 func newSkillCmd() *cobra.Command {
-	var installPath string
+	var (
+		installPath string
+		client      string
+	)
 	cmd := &cobra.Command{
 		Use:   "skill",
-		Short: "Print or install the credmap Agent SKILL.md",
+		Short: "Print or install the universal credmap Agent SKILL.md",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if installPath == "" {
+			if installPath == "" && client == "" {
 				fmt.Fprint(cmd.OutOrStdout(), EmbeddedSkillMarkdown)
 				return nil
 			}
-			dest := vault.ExpandHome(installPath)
+			target := installPath
+			if target == "" {
+				dir, err := SkillClientDir(client)
+				if err != nil {
+					return err
+				}
+				target = dir
+			}
+			dest := vault.ExpandHome(target)
 			if info, err := os.Stat(dest); err == nil && info.IsDir() {
 				dest = filepath.Join(dest, "SKILL.md")
 			} else if filepath.Ext(dest) == "" {
@@ -77,5 +70,6 @@ func newSkillCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&installPath, "install", "", "Write SKILL.md to the given directory or file path (e.g. ~/.gemini/config/skills/credmap)")
+	cmd.Flags().StringVar(&client, "client", "", "Install SKILL.md to a standard agent directory: agy, claude, codex, cursor")
 	return cmd
 }

@@ -219,3 +219,53 @@ func TestCLIV2OAuthMCPSyncApplyAllInjectAndChinese(t *testing.T) {
 		t.Fatalf("renew --all --json failed: out=%q err=%v", out, err)
 	}
 }
+
+func TestSkillEmbedAndClientInstall(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	// Printed skill matches embedded single source of truth and covers key universal rules.
+	printed, err := execCLI(t, "skill")
+	if err != nil {
+		t.Fatalf("skill print failed: %v", err)
+	}
+	for _, needle := range []string{
+		"name: credmap",
+		"Default Storage Rule",
+		"Progressive Discovery",
+		"Zero-Plaintext Execution",
+		"credmap set",
+		"credmap mcp sync",
+		"credmap doctor --json",
+		"credmap renew --all --json",
+	} {
+		if !strings.Contains(printed, needle) {
+			t.Fatalf("embedded SKILL.md missing expected section/command %q", needle)
+		}
+	}
+
+	// Standard agent client targets install cleanly.
+	cases := map[string]string{
+		"agy":    filepath.Join(home, ".gemini", "config", "skills", "credmap", "SKILL.md"),
+		"claude": filepath.Join(home, ".claude", "skills", "credmap", "SKILL.md"),
+		"codex":  filepath.Join(home, ".codex", "skills", "credmap", "SKILL.md"),
+		"cursor": filepath.Join(home, ".cursor", "skills", "credmap", "SKILL.md"),
+	}
+	for client, wantPath := range cases {
+		if _, err := execCLI(t, "skill", "--client", client); err != nil {
+			t.Fatalf("skill --client %s failed: %v", client, err)
+		}
+		raw, err := os.ReadFile(wantPath)
+		if err != nil {
+			t.Fatalf("missing installed skill for %s at %s: %v", client, wantPath, err)
+		}
+		if string(raw) != printed {
+			t.Fatalf("installed skill mismatch for %s", client)
+		}
+	}
+
+	// Unsupported client returns a clear error.
+	if _, err := execCLI(t, "skill", "--client", "unknown-agent"); err == nil {
+		t.Fatalf("expected unsupported skill client to fail")
+	}
+}

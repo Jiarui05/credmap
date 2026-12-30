@@ -147,10 +147,16 @@ credmap sync                              # Pull, regenerate INDEX.md, push
 credmap lock                              # Zero-wipe local unwrapped key
 ```
 
-### 5. Install the Agent Skill
+### 5. Install the Universal Agent Skill
+
+Teach Antigravity, Codync, Claude Code, Codex, Cursor, or any custom agent to store new credentials in `credmap` by default, discover metadata without decrypting, inject secrets without printing plaintext, and keep OAuth sessions alive:
 
 ```bash
-credmap skill --install ~/.gemini/config/skills/credmap
+credmap skill --client agy       # Antigravity / Codync (~/.gemini/config/skills/credmap/SKILL.md)
+credmap skill --client claude    # Claude Code (~/.claude/skills/credmap/SKILL.md)
+credmap skill --client codex     # Codex (~/.codex/skills/credmap/SKILL.md)
+credmap skill --client cursor    # Cursor (~/.cursor/skills/credmap/SKILL.md)
+credmap skill --install <dir>    # Any custom agent skill directory
 ```
 
 ## Security Model
