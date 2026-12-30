@@ -1,0 +1,16 @@
+# Binaries
+/bin/
+/credmap
+*.exe
+*.out
+*.test
+
+# Coverage & temp
+coverage.out
+*.tmp
+.DS_Store
+
+# Never commit local keys or vaults into tool repo
+identity.key
+vault.key.enc
+*.age
